@@ -71,9 +71,8 @@ fn internal(e: impl std::fmt::Display) -> (StatusCode, String) {
 
 #[tokio::main]
 async fn main() {
+    let addr = env::var("BIND").unwrap_or_else(|_| "127.0.0.1:3000".into());
     let app = Router::new().route("/download", post(download));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
-        .await
-        .unwrap();
+    let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
