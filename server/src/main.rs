@@ -1,6 +1,6 @@
 use axum::{http::StatusCode, routing::post, Router};
 use std::env;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 fn which(program: &str) -> Option<PathBuf> {
