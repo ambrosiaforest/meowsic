@@ -19,3 +19,6 @@ wasm-pack build
 trunk serve
 ```
 
+## Config
+
+Set desired output directory by setting the env var `MEOWSIC_OUTPUT_DIR` or by setting it as the first command line argument. Ex; `cargo run -p server -- ~/Music`

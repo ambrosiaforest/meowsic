@@ -1,7 +1,8 @@
-use axum::{http::StatusCode, routing::post, Router};
+use axum::{extract::State, http::StatusCode, routing::post, Router};
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Arc;
 
 fn which(program: &str) -> Option<PathBuf> {
     env::var_os("PATH").and_then(|paths| {
@@ -13,7 +14,7 @@ fn which(program: &str) -> Option<PathBuf> {
 
 async fn download_audio(
     url: &str,
-    output_dir: &str,
+    output_dir: &PathBuf,
 ) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let yt_dlp = which("yt-dlp").unwrap();
 
@@ -31,7 +32,7 @@ async fn download_audio(
             r"\s*[\(\[][^)\]]*[\)\]]",
             "",
             "-o",
-            &format!("{output_dir}/%(track,title)s.%(ext)s"),
+            &format!("{}/%(track,title)s.%(ext)s", output_dir.display()),
             "--print",
             "after_move:filepath",
             "--no-simulate",
@@ -48,19 +49,28 @@ async fn download_audio(
     Ok(PathBuf::from(path.trim()))
 }
 
-async fn download(url: String) -> Result<String, (StatusCode, String)> {
+#[derive(Clone)]
+struct AppState {
+    output_dir: Arc<PathBuf>,
+}
+
+async fn download(
+    State(state): State<AppState>,
+    url: String,
+) -> Result<String, (StatusCode, String)> {
     let url = url.trim();
 
     if !url.starts_with("https://") {
         return Err((StatusCode::BAD_REQUEST, "invalid_url".to_string()));
     }
 
-    let output_dir = "output";
-    tokio::fs::create_dir_all(output_dir)
+    tokio::fs::create_dir_all(&*state.output_dir)
         .await
         .map_err(internal)?;
 
-    let path = download_audio(url, output_dir).await.map_err(internal)?;
+    let path = download_audio(url, &state.output_dir)
+        .await
+        .map_err(internal)?;
 
     Ok(format!("saved to {}", path.display()))
 }
@@ -69,10 +79,24 @@ fn internal(e: impl std::fmt::Display) -> (StatusCode, String) {
     (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
+fn get_output_dir() -> PathBuf {
+    std::env::args()
+        .nth(1)
+        .or_else(|| std::env::var("MEOWSIC_OUTPUT_DIR").ok())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("output"))
+}
+
 #[tokio::main]
 async fn main() {
+    let state = AppState {
+        output_dir: Arc::new(get_output_dir()),
+    };
+
     let addr = env::var("BIND").unwrap_or_else(|_| "127.0.0.1:3000".into());
-    let app = Router::new().route("/download", post(download));
+    let app = Router::new()
+        .route("/download", post(download))
+        .with_state(state);
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
