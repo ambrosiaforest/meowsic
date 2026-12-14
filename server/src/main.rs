@@ -1,5 +1,6 @@
+use axum::{http::StatusCode, routing::post, Router};
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn which(program: &str) -> Option<PathBuf> {
@@ -47,14 +48,32 @@ async fn download_audio(
     Ok(PathBuf::from(path.trim()))
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = std::env::args().collect();
+async fn download(url: String) -> Result<String, (StatusCode, String)> {
+    let url = url.trim();
 
-    let url = args.get(1).unwrap();
+    if !url.starts_with("https://") {
+        return Err((StatusCode::BAD_REQUEST, "invalid_url".to_string()));
+    }
+
     let output_dir = "output";
-    let audio_path = download_audio(url, output_dir).await?;
-    println!("Downloaded autio to {:?}", audio_path);
+    tokio::fs::create_dir_all(output_dir)
+        .await
+        .map_err(internal)?;
 
-    Ok(())
+    let path = download_audio(url, output_dir).await.map_err(internal)?;
+
+    Ok(format!("saved to {}", path.display()))
+}
+
+fn internal(e: impl std::fmt::Display) -> (StatusCode, String) {
+    (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+}
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new().route("/download", post(download));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
+        .await
+        .unwrap();
+    axum::serve(listener, app).await.unwrap();
 }
