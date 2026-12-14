@@ -2,14 +2,20 @@
 
 This project is going to be a self hostable web ui for downloading music from youtube with yt-dlp. 
 
-## Requirements
+## Dependencies
+```
+yt-dlp
+rust
+wasm-pack
+trunk
+```
 
-yt-dlp must be in PATH
 
 ## How to run
 ```
 cargo run -p server
 cd web
+wasm-pack build
 trunk serve
 ```
 
